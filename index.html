@@ -1,0 +1,1265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SuciTracker • Fiqh-Based Menstrual & Worship Tracker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          colors: {
+            ivory: '#FBF9F5',
+            charcoal: '#1F2933',
+            emerald: { deep: '#164A3B', sage: '#2E6F5E', soft: '#E8F3EF' },
+            gold: { deep: '#9E7B23', soft: '#D4B254', light: '#FBF5E6' },
+            rose: { deep: '#9B3A3A', muted: '#C86D6D', soft: '#FBECEC' },
+          },
+          boxShadow: {
+            card: '0 4px 20px -2px rgba(22, 74, 59, 0.08)',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .islamic-pattern {
+      background-image: radial-gradient(rgba(212, 178, 84, 0.14) 1px, transparent 1px);
+      background-size: 16px 16px;
+    }
+    .theme-dark #phone-screen { background-color: #121A17; color: #F1F5F3; }
+    .theme-dark .bg-white { background-color: #1B2622 !important; color: #F1F5F3 !important; border-color: #2A3A34 !important; }
+    .theme-dark .bg-ivory { background-color: #121A17 !important; }
+    .theme-dark .text-charcoal { color: #F1F5F3 !important; }
+    .theme-dark .text-gray-500, .theme-dark .text-gray-600 { color: #A3B3AC !important; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: translateY(0); } }
+    .fade-in { animation: fadeIn 0.22s ease-out; }
+  </style>
+</head>
+<body class="bg-slate-200 min-h-screen flex flex-col items-center justify-start py-4 px-2">
+
+  <!-- Prototype Controls Bar -->
+  <div class="w-full max-w-[420px] mb-3 bg-white rounded-2xl p-2 shadow-sm border border-gray-200 flex items-center justify-between gap-2 text-xs">
+    <span class="font-bold text-emerald-deep px-2">Prototype:</span>
+    <div class="flex gap-1">
+      <button onclick="setMode('onboarding')" id="mode-onboarding" class="px-3 py-1.5 rounded-xl font-semibold transition-all">Onboarding</button>
+      <button onclick="setMode('app')" id="mode-app" class="px-3 py-1.5 rounded-xl font-semibold transition-all">Main App</button>
+      <button onclick="setMode('admin')" id="mode-admin" class="px-3 py-1.5 rounded-xl font-semibold transition-all">Admin</button>
+    </div>
+  </div>
+
+  <!-- Phone Shell -->
+  <div id="phone-shell" class="relative w-full max-w-[390px] h-[820px] bg-ivory rounded-[40px] shadow-2xl border-[8px] border-charcoal overflow-hidden flex flex-col">
+    <!-- Status Bar -->
+    <div class="h-9 bg-transparent flex items-center justify-between px-6 text-[11px] font-bold text-charcoal shrink-0 z-20">
+      <span id="status-clock">12:42</span>
+      <div class="w-24 h-5 bg-charcoal rounded-full"></div>
+      <div class="flex items-center gap-1.5">
+        <i data-lucide="wifi" class="w-3.5 h-3.5"></i>
+        <i data-lucide="battery-full" class="w-4 h-4"></i>
+      </div>
+    </div>
+
+    <!-- Main Dynamic Screen -->
+    <div id="phone-screen" class="flex-1 overflow-y-auto no-scrollbar relative pb-24"></div>
+
+    <!-- Bottom Navigation (shown in app mode) -->
+    <nav id="bottom-nav" class="hidden absolute bottom-0 left-0 right-0 bg-white border-t border-gray-100 h-20 px-2 flex items-center justify-around z-20 shadow-[0_-4px_20px_rgba(0,0,0,0.04)]"></nav>
+
+    <!-- Floating AskSuci Chatbot Button -->
+    <button id="asksuci-fab" onclick="state.modals.askSuciOpen = true; renderModals();" class="hidden absolute bottom-24 right-4 z-30 px-3.5 py-2.5 rounded-2xl bg-charcoal text-white shadow-xl border border-gold-soft/50 flex items-center gap-2 text-xs font-bold hover:scale-105 transition-transform">
+      <i data-lucide="bot" class="w-4 h-4 text-gold-soft"></i>
+      <span>AskSuci</span>
+    </button>
+
+    <!-- Modal Layer -->
+    <div id="modal-layer"></div>
+
+    <!-- Toast -->
+    <div id="toast" class="hidden absolute top-12 left-1/2 -translate-x-1/2 z-50 bg-charcoal text-white text-xs font-semibold px-4 py-2.5 rounded-2xl shadow-lg whitespace-nowrap fade-in"></div>
+  </div>
+
+  <script>
+    // =========================================================
+    // 1. ALL MALAYSIA JAKIM PRAYER ZONES
+    // =========================================================
+    const ALL_JAKIM_ZONES = {
+      'Johor': [
+        'JHR01 - Pulau Aur dan Pulau Pemanggil',
+        'JHR02 - Johor Bahru, Kota Tinggi, Mersing, Kulai',
+        'JHR03 - Kluang, Pontian',
+        'JHR04 - Batu Pahat, Muar, Segamat, Gemas Johor, Tangkak'
+      ],
+      'Kedah': [
+        'KDH01 - Kota Setar, Kubang Pasu, Pokok Sena (Daerah Kecil)',
+        'KDH02 - Kuala Muda, Yan, Pendang',
+        'KDH03 - Padang Terap, Sik',
+        'KDH04 - Baling',
+        'KDH05 - Bandar Baharu, Kulim',
+        'KDH06 - Langkawi',
+        'KDH07 - Puncak Gunung Jerai'
+      ],
+      'Kelantan': [
+        'KTN01 - Bachok, Kota Bharu, Machang, Pasir Mas, Pasir Puteh, Tanah Merah, Tumpat, Kuala Krai, Mukim Chiku',
+        'KTN02 - Gua Musang (Daerah Galas Dan Bertam), Jeli, Jajahan Kecil Lojing'
+      ],
+      'Melaka': ['MLK01 - SELURUH NEGERI MELAKA'],
+      'Negeri Sembilan': [
+        'NGS01 - Tampin, Jempol',
+        'NGS02 - Jelebu, Kuala Pilah, Rembau',
+        'NGS03 - Port Dickson, Seremban'
+      ],
+      'Pahang': [
+        'PHG01 - Pulau Tioman',
+        'PHG02 - Kuantan, Pekan, Muadzam Shah',
+        'PHG03 - Jerantut, Temerloh, Maran, Bera, Chenor, Jengka',
+        'PHG04 - Bentong, Lipis, Raub',
+        'PHG05 - Genting Sempah, Janda Baik, Bukit Tinggi',
+        'PHG06 - Cameron Highlands, Genting Highlands, Bukit Fraser',
+        'PHG07 - Daerah Rompin (Mukim Rompin, Mukim Endau, Mukim Pontian)'
+      ],
+      'Perlis': ['PLS01 - Kangar, Padang Besar, Arau'],
+      'Pulau Pinang': ['PNG01 - Seluruh Negeri Pulau Pinang'],
+      'Perak': [
+        'PRK01 - Tapah, Slim River, Tanjung Malim',
+        'PRK02 - Kuala Kangsar, Sg. Siput, Ipoh, Batu Gajah, Kampar',
+        'PRK03 - Lenggong, Pengkalan Hulu, Grik',
+        'PRK04 - Temengor, Belum',
+        'PRK05 - Kg Gajah, Teluk Intan, Bagan Datuk, Seri Iskandar, Beruas, Parit, Lumut, Sitiawan, Pulau Pangkor',
+        'PRK06 - Selama, Taiping, Bagan Serai, Parit Buntar',
+        'PRK07 - Bukit Larut'
+      ],
+      'Sabah': [
+        'SBH01 - Bahagian Sandakan (Timur), Bukit Garam, Semawang, Temanggong, Tambisan, Bandar Sandakan, Sukau',
+        'SBH02 - Beluran, Telupid, Pinangah, Terusan, Kuamut, Bahagian Sandakan (Barat)',
+        'SBH03 - Lahad Datu, Silabukan, Kunak, Sahabat, Semporna, Tungku, Bahagian Tawau (Timur)',
+        'SBH04 - Bandar Tawau, Balong, Merotai, Kalabakan, Bahagian Tawau (Barat)',
+        'SBH05 - Kudat, Kota Marudu, Pitas, Pulau Banggi, Bahagian Kudat',
+        'SBH06 - Gunung Kinabalu',
+        'SBH07 - Kota Kinabalu, Ranau, Kota Belud, Tuaran, Penampang, Papar, Putatan, Bahagian Pantai Barat',
+        'SBH08 - Pensiangan, Keningau, Tambunan, Nabawan, Bahagian Pendalaman (Atas)',
+        'SBH09 - Beaufort, Kuala Penyu, Sipitang, Tenom, Long Pasia, Membakut, Weston, Bahagian Pendalaman (Bawah)'
+      ],
+      'Selangor': [
+        'SGR01 - Gombak, Petaling, Sepang, Hulu Langat, Hulu Selangor, S.Alam',
+        'SGR02 - Kuala Selangor, Sabak Bernam',
+        'SGR03 - Klang, Kuala Langat'
+      ],
+      'Sarawak': [
+        'SWK01 - Limbang, Lawas, Sundar, Trusan',
+        'SWK02 - Miri, Niah, Bekenu, Sibuti, Marudi',
+        'SWK03 - Pandan, Belaga, Suai, Tatau, Sebauh, Bintulu',
+        'SWK04 - Sibu, Mukah, Dalat, Song, Igan, Oya, Balingian, Kanowit, Kapit',
+        'SWK05 - Sarikei, Matu, Julau, Rajang, Daro, Bintangor, Belawai',
+        'SWK06 - Lubok Antu, Sri Aman, Roban, Debak, Kabong, Lingga, Engkelili, Betong, Spaoh, Pusa, Saratok',
+        'SWK07 - Serian, Simunjan, Samarahan, Sebuyau, Meludam',
+        'SWK08 - Kuching, Bau, Lundu, Sematan',
+        'SWK09 - Zon Khas (Kampung Patarikan)'
+      ],
+      'Terengganu': [
+        'TRG01 - Kuala Terengganu, Marang, Kuala Nerus',
+        'TRG02 - Besut, Setiu',
+        'TRG03 - Hulu Terengganu',
+        'TRG04 - Dungun, Kemaman'
+      ],
+      'Wilayah Persekutuan': [
+        'WLY01 - Kuala Lumpur, Putrajaya',
+        'WLY02 - Labuan'
+      ]
+    };
+
+    // =========================================================
+    // 2. STATE
+    // =========================================================
+    const defaultState = {
+      mode: 'app', // 'onboarding' | 'app' | 'admin'
+      onboardingStep: 0,
+      screen: 'home', // 'home' | 'calendar' | 'log' | 'worship' | 'guide' | 'settings'
+      worshipTab: 'prayers', // 'prayers' | 'qadaPrayers' | 'qadaFasts'
+      guideTab: 'blood', // 'blood' | 'worship' | 'sources'
+      adminTab: 'rules', // 'rules' | 'guide'
+      profile: {
+        name: 'Aisyah',
+        state: 'Selangor',
+        zone: 'SGR01 - Gombak, Petaling, Sepang, Hulu Langat, Hulu Selangor, S.Alam',
+        cycleLength: 30,
+        periodLength: 6,
+        pinEnabled: false,
+      },
+      preferences: {
+        theme: 'light', // 'light' | 'dark'
+        firstDayOfWeek: 'Sun', // 'Sun' | 'Mon' | 'Sat'
+        time24h: false,
+      },
+      status: {
+        type: 'haid', // 'haid' | 'tuhr' | 'istihadah'
+        day: 3,
+        lastUpdated: '2026-11-09 • 4:35 PM',
+      },
+      mood: { selected: 'Calm', note: '' },
+      tasbihCount: 0,
+      tasbihTarget: 33,
+      todayPrayersDone: { Subuh: false, Zuhur: false, Asar: false, Maghrib: false, Isyak: false },
+      calendarSelectedDay: 9,
+      loggedDays: {
+        7: { type: 'haid', flow: 'Heavy', colour: 'Dark Red', energy: 'Low', wellbeing: 55, symptoms: 'Cramps', mood: 'Tired' },
+        8: { type: 'haid', flow: 'Heavy', colour: 'Dark Red', energy: 'Low', wellbeing: 60, symptoms: 'Lower back pain', mood: 'Crampy' },
+        9: { type: 'haid', flow: 'Medium', colour: 'Bright Red', energy: 'Moderate', wellbeing: 75, symptoms: 'Mild cramps', mood: 'Calm' },
+      },
+      qadaPrayers: [
+        { id: 1, name: 'Zuhur', count: 1, done: 0 },
+        { id: 2, name: 'Subuh', count: 0, done: 0 },
+        { id: 3, name: 'Asar', count: 0, done: 0 },
+        { id: 4, name: 'Maghrib', count: 0, done: 0 },
+        { id: 5, name: 'Isyak', count: 0, done: 0 },
+      ],
+      qadaPlan: { dailyPace: 5, week: 1 },
+      qadaFasts: [
+        { id: 1, label: 'Ramadan Day 14', year: '1447H', done: false },
+        { id: 2, label: 'Ramadan Day 15', year: '1447H', done: false },
+      ],
+      logDraft: {
+        action: 'start', // 'start' | 'end'
+        date: '2026-11-09',
+        time: '16:35',
+        flow: 'Medium',
+        colour: 'Bright Red',
+      },
+      askSuciMessages: [
+        { sender: 'bot', text: "Assalamualaikum! I am AskSuci, your Syafi'i Fiqh assistant. Unsure whether bleeding is Haid or Istihadah? Ask me anything." }
+      ],
+      rules: [
+        { id: 'R1', source: 'Al-Kafi #1830', title: 'Minimum Haid Duration', text: 'IF cumulative bleeding >= 24 hours within 15 days THEN eligible as Haid', enabled: true },
+        { id: 'R2', source: 'Al-Kafi #1830', title: 'Maximum Haid Duration', text: 'IF continuous bleeding > 15 days (360 hrs) THEN excess is Istihadah', enabled: true },
+        { id: 'R3', source: 'Al-Kafi #1476', title: 'Minimum Purity (Tuhr)', text: 'IF gap between cycles < 15 days THEN bleeding is classified as Istihadah', enabled: true },
+        { id: 'R4', source: 'Mufti Selangor', title: "Post-Purity Qada' (Asr)", text: "IF purity attained during Asr THEN Asr + Qada' Zuhur are obligatory", enabled: true },
+      ],
+      guideBlood: [
+        { id: 'haid', color: '#9B3A3A', title: 'Haid (Menstruation)', desc: "Natural blood from the womb. Min 24 hours, max 15 days. Solat & fasting are prohibited; missed fasts require Qada'." },
+        { id: 'istihadah', color: '#C86D6D', title: 'Istihadah (Irregular Bleeding)', desc: "Bleeding outside Haid rules (e.g., <24h or >15 days). Solat & fasting remain obligatory with wudu' per fardhu prayer." },
+        { id: 'nifas', color: '#6E2A32', title: 'Nifas (Postnatal Bleeding)', desc: "Blood discharged following childbirth. Common duration is 40 days, maximum 60 days under Syafi'i school." },
+        { id: 'keputihan', color: '#E8E3D5', title: 'Keputihan (Normal Discharge)', desc: "Clear or milky white discharge from the outer area breaks wudu' (if flowing out) but does not prohibit Solat." },
+      ],
+      modals: {
+        askSuciOpen: false,
+        editDayOpen: false,
+        editDayNum: 9,
+        qadaPrayerOpen: false,
+        qadaFastOpen: false,
+        logMakeupFastOpen: false,
+      }
+    };
+
+    let state = loadState();
+    function loadState() {
+      try {
+        const saved = localStorage.getItem('sucitracker_state_v2');
+        return saved ? { ...defaultState, ...JSON.parse(saved) } : structuredClone(defaultState);
+      } catch {
+        return structuredClone(defaultState);
+      }
+    }
+    function saveState() {
+      try { localStorage.setItem('sucitracker_state_v2', JSON.stringify(state)); } catch {}
+    }
+
+    // =========================================================
+    // 3. HELPERS
+    // =========================================================
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      if (!t) return;
+      t.textContent = msg;
+      t.classList.remove('hidden');
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => t.classList.add('hidden'), 2400);
+    }
+
+    function applyPreferences() {
+      const shell = document.getElementById('phone-shell');
+      if (state.preferences.theme === 'dark') shell.classList.add('theme-dark');
+      else shell.classList.remove('theme-dark');
+    }
+
+    function formatTimeDisplay(hhmm) {
+      if (!hhmm) return '';
+      if (state.preferences.time24h) return hhmm;
+      const [hStr, m] = hhmm.split(':');
+      let h = Number(hStr);
+      const ampm = h >= 12 ? 'PM' : 'AM';
+      h = h % 12 || 12;
+      return `${h}:${m} ${ampm}`;
+    }
+
+    function getCurrentZoneCode() {
+      return (state.profile.zone || 'SGR01').split(' - ')[0];
+    }
+
+    function getCurrentPhaseLabel() {
+      if (state.status.type === 'haid') return `Period Phase • Day ${state.status.day}`;
+      if (state.status.day <= 13) return 'Follicular Phase';
+      if (state.status.day <= 16) return 'Ovulation Phase';
+      return 'Luteal Phase';
+    }
+
+    function getPhaseMoods() {
+      if (state.status.type === 'haid') return ['Crampy', 'Tired', 'Reflective', 'Calm', 'Grateful'];
+      if (state.status.day <= 13) return ['Fresh', 'Hopeful', 'Focused', 'Calm', 'Grateful'];
+      if (state.status.day <= 16) return ['Energetic', 'Confident', 'Joyful', 'Calm', 'Grateful'];
+      return ['Sensitive', 'Tired', 'Moody', 'Calm', 'Grateful'];
+    }
+
+    function getReflectionForMood(mood) {
+      const map = {
+        Crampy: { text: 'Allah does not burden a soul beyond that it can bear.', ref: 'Surah Al-Baqarah (2:286)' },
+        Tired: { text: 'And He is with you wherever you are.', ref: 'Surah Al-Hadid (57:4)' },
+        Reflective: { text: 'So remember Me; I will remember you.', ref: 'Surah Al-Baqarah (2:152)' },
+        Calm: { text: 'Verily, in the remembrance of Allah do hearts find rest.', ref: "Surah Ar-Ra'd (13:28)" },
+        Grateful: { text: 'If you are grateful, I will surely increase you in favor.', ref: 'Surah Ibrahim (14:7)' },
+        Fresh: { text: 'With hardship comes ease.', ref: 'Surah Ash-Sharh (94:6)' },
+        Hopeful: { text: 'Do not despair of the mercy of Allah.', ref: 'Surah Az-Zumar (39:53)' },
+        Focused: { text: 'Tie your camel first, then put your trust in Allah.', ref: 'Hadith Tirmidhi' },
+        Energetic: { text: 'A strong believer is better and more beloved to Allah.', ref: 'Sahih Muslim' },
+        Confident: { text: 'Put your trust in Allah; Allah loves those who rely upon Him.', ref: 'Surah Ali Imran (3:159)' },
+        Joyful: { text: 'In the bounty of Allah and in His mercy—in that let them rejoice.', ref: 'Surah Yunus (10:58)' },
+        Sensitive: { text: 'Allah is gentle and loves gentleness in all matters.', ref: 'Sahih al-Bukhari' },
+        Moody: { text: 'The strong one is the one who controls himself when angry.', ref: 'Sahih al-Bukhari' },
+      };
+      return map[mood] || map.Calm;
+    }
+
+    function getWeekdayHeaders() {
+      const f = state.preferences.firstDayOfWeek;
+      if (f === 'Mon') return ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+      if (f === 'Sat') return ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+      return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    }
+    function getLeadingBlanks(novStartSundayIdx) {
+      const f = state.preferences.firstDayOfWeek;
+      if (f === 'Mon') return (novStartSundayIdx + 6) % 7;
+      if (f === 'Sat') return (novStartSundayIdx + 1) % 7;
+      return novStartSundayIdx;
+    }
+
+    function setMode(mode) {
+      state.mode = mode;
+      if (mode === 'onboarding') state.onboardingStep = 0;
+      saveState();
+      render();
+    }
+    function navigate(screen) {
+      state.screen = screen;
+      saveState();
+      render();
+    }
+
+    // =========================================================
+    // 4. MAIN RENDERER
+    // =========================================================
+    function render() {
+      applyPreferences();
+      const screenEl = document.getElementById('phone-screen');
+      const navEl = document.getElementById('bottom-nav');
+      const fabEl = document.getElementById('asksuci-fab');
+
+      ['onboarding', 'app', 'admin'].forEach(m => {
+        const b = document.getElementById('mode-' + m);
+        if (!b) return;
+        b.className = state.mode === m
+          ? 'px-3 py-1.5 rounded-xl font-bold bg-emerald-deep text-white'
+          : 'px-3 py-1.5 rounded-xl font-semibold text-gray-500 hover:bg-gray-100';
+      });
+
+      if (state.mode === 'onboarding') {
+        navEl.classList.add('hidden');
+        fabEl.classList.add('hidden');
+        screenEl.innerHTML = renderOnboarding();
+      } else if (state.mode === 'admin') {
+        navEl.classList.add('hidden');
+        fabEl.classList.add('hidden');
+        screenEl.innerHTML = renderAdmin();
+      } else {
+        navEl.classList.remove('hidden');
+        fabEl.classList.remove('hidden');
+        if (state.screen === 'home') screenEl.innerHTML = renderHome();
+        else if (state.screen === 'calendar') screenEl.innerHTML = renderCalendar();
+        else if (state.screen === 'log') screenEl.innerHTML = renderLog();
+        else if (state.screen === 'worship') screenEl.innerHTML = renderWorship();
+        else if (state.screen === 'guide') screenEl.innerHTML = renderGuide();
+        else if (state.screen === 'settings') screenEl.innerHTML = renderSettings();
+        renderBottomNav();
+      }
+      renderModals();
+      lucide.createIcons();
+    }
+
+    function renderBottomNav() {
+      const nav = document.getElementById('bottom-nav');
+      const items = [
+        { id: 'home', icon: 'home', label: 'Home' },
+        { id: 'calendar', icon: 'calendar', label: 'Calendar' },
+        { id: 'log', icon: 'plus', label: 'Log', center: true },
+        { id: 'worship', icon: 'moon-star', label: 'Worship' },
+        { id: 'guide', icon: 'book-open', label: 'Guide' },
+      ];
+      nav.innerHTML = items.map(it => {
+        if (it.center) {
+          return `<button onclick="navigate('log')" class="-mt-7 flex flex-col items-center">
+            <div class="w-14 h-14 rounded-2xl bg-emerald-deep text-white shadow-lg flex items-center justify-center border-4 border-ivory"><i data-lucide="plus" class="w-7 h-7"></i></div>
+            <span class="text-[10px] font-bold mt-0.5 ${state.screen==='log'?'text-emerald-deep':'text-gray-400'}">Log</span>
+          </button>`;
+        }
+        const active = state.screen === it.id;
+        return `<button onclick="navigate('${it.id}')" class="flex flex-col items-center gap-1 px-2 ${active?'text-emerald-deep':'text-gray-400'}">
+          <i data-lucide="${it.icon}" class="w-5 h-5"></i>
+          <span class="text-[10px] font-semibold">${it.label}</span>
+        </button>`;
+      }).join('');
+    }
+
+    // =========================================================
+    // 5. ONBOARDING
+    // =========================================================
+    function renderOnboarding() {
+      const s = state.onboardingStep;
+      if (s === 0) return `
+        <div class="p-6 flex flex-col justify-between min-h-[720px] fade-in">
+          <div class="mt-14 text-center space-y-4">
+            <div class="w-20 h-20 rounded-3xl bg-emerald-deep text-white mx-auto flex items-center justify-center shadow-lg"><i data-lucide="moon" class="w-10 h-10 text-gold-soft"></i></div>
+            <h1 class="text-2xl font-extrabold text-charcoal">SuciTracker</h1>
+            <p class="text-xs text-gray-500 leading-relaxed max-w-xs mx-auto">A Fiqh-based menstrual cycle &amp; worship tracker tailored for Muslim women in Malaysia with JAKIM prayer zones.</p>
+          </div>
+          <button onclick="state.onboardingStep=1; render();" class="w-full py-3.5 rounded-2xl bg-emerald-deep text-white font-bold text-sm">Get Started</button>
+        </div>`;
+      if (s === 1) return `
+        <div class="p-6 flex flex-col justify-between min-h-[720px] fade-in">
+          <div class="mt-10 space-y-4">
+            <div class="w-14 h-14 rounded-2xl bg-emerald-soft text-emerald-deep flex items-center justify-center"><i data-lucide="shield-check" class="w-7 h-7"></i></div>
+            <h2 class="text-xl font-extrabold text-charcoal">Private by Design</h2>
+            <p class="text-xs text-gray-600 leading-relaxed">All your menstrual logs, Qada' counts, and personal reflections stay <strong>on your phone only</strong>. Account sign-in is completely optional.</p>
+          </div>
+          <button onclick="state.onboardingStep=2; render();" class="w-full py-3.5 rounded-2xl bg-emerald-deep text-white font-bold text-sm">I Understand</button>
+        </div>`;
+      if (s === 2) return `
+        <div class="p-6 flex flex-col justify-between min-h-[720px] fade-in">
+          <div class="mt-6 space-y-4">
+            <h2 class="text-xl font-extrabold text-charcoal">Profile &amp; Prayer Zone</h2>
+            <div>
+              <label class="text-[11px] font-bold text-gray-500">Your Name</label>
+              <input value="${state.profile.name}" onchange="state.profile.name=this.value" class="w-full mt-1 px-3 py-2.5 rounded-xl bg-white border border-gray-200 text-xs" />
+            </div>
+            <div>
+              <label class="text-[11px] font-bold text-gray-500">State</label>
+              <select onchange="state.profile.state=this.value; state.profile.zone=ALL_JAKIM_ZONES[this.value][0]; render();" class="w-full mt-1 px-3 py-2.5 rounded-xl bg-white border border-gray-200 text-xs">
+                ${Object.keys(ALL_JAKIM_ZONES).map(st => `<option ${state.profile.state===st?'selected':''}>${st}</option>`).join('')}
+              </select>
+            </div>
+            <div>
+              <label class="text-[11px] font-bold text-gray-500">JAKIM Prayer Zone</label>
+              <select onchange="state.profile.zone=this.value" class="w-full mt-1 px-3 py-2.5 rounded-xl bg-white border border-gray-200 text-xs">
+                ${(ALL_JAKIM_ZONES[state.profile.state] || []).map(z => `<option ${state.profile.zone===z?'selected':''}>${z}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <button onclick="state.onboardingStep=3; render();" class="w-full py-3.5 rounded-2xl bg-emerald-deep text-white font-bold text-sm">Continue</button>
+        </div>`;
+      return `
+        <div class="p-6 flex flex-col justify-between min-h-[720px] fade-in">
+          <div class="mt-12 text-center space-y-4">
+            <div class="w-16 h-16 rounded-2xl bg-gold-light text-gold-deep mx-auto flex items-center justify-center"><i data-lucide="lock" class="w-8 h-8"></i></div>
+            <h2 class="text-xl font-extrabold text-charcoal">PIN Lock (Optional)</h2>
+            <p class="text-xs text-gray-500">Protect your private logs with a 4-digit PIN inside Settings anytime.</p>
+          </div>
+          <button onclick="setMode('app')" class="w-full py-3.5 rounded-2xl bg-emerald-deep text-white font-bold text-sm">Enter SuciTracker</button>
+        </div>`;
+    }
+
+    // =========================================================
+    // 6. HOME SCREEN
+    // =========================================================
+    function renderHome() {
+      const isHaid = state.status.type === 'haid';
+      const moods = getPhaseMoods();
+      const refl = getReflectionForMood(state.mood.selected);
+      const qadaPrayerTotal = state.qadaPrayers.reduce((sum, p) => sum + Math.max(0, p.count - p.done), 0);
+      const qadaFastTotal = state.qadaFasts.filter(f => !f.done).length;
+      const daysUntilNext = Math.max(1, state.profile.cycleLength - state.status.day);
+
+      return `
+        <div class="p-4 space-y-4 fade-in">
+          <div class="flex items-center justify-between">
+            <div>
+              <p class="text-[10px] font-bold tracking-widest text-emerald-sage uppercase">Assalamualaikum,</p>
+              <h1 class="text-xl font-extrabold text-charcoal">${state.profile.name}</h1>
+            </div>
+            <button onclick="navigate('settings')" class="w-10 h-10 rounded-full bg-white shadow-card border border-gray-100 flex items-center justify-center text-charcoal"><i data-lucide="settings" class="w-5 h-5"></i></button>
+          </div>
+
+          <!-- Status Banner -->
+          <div class="rounded-3xl p-5 text-white shadow-lg islamic-pattern ${isHaid ? 'bg-gradient-to-br from-rose-muted to-rose-deep' : 'bg-gradient-to-br from-emerald-sage to-emerald-deep'}">
+            <div class="flex items-start justify-between">
+              <div>
+                <span class="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider bg-white/20 px-2.5 py-1 rounded-full">
+                  <span class="w-1.5 h-1.5 rounded-full bg-white"></span> Current Fiqh Status
+                </span>
+                <h2 class="text-2xl font-extrabold mt-2">${isHaid ? `Day ${state.status.day} of Haid` : 'Tuhr (Pure)'}</h2>
+                <p class="text-xs text-white/85 mt-0.5">${isHaid ? 'Menstruation • Solat & fasting excused' : 'Pure state • Solat & fasting obligatory'}</p>
+              </div>
+              <div class="w-12 h-12 rounded-2xl bg-white/20 flex items-center justify-center"><i data-lucide="${isHaid?'droplets':'sparkles'}" class="w-6 h-6"></i></div>
+            </div>
+            <div class="mt-4 pt-3 border-t border-white/20 flex items-center justify-between text-[11px]">
+              <span class="text-white/80">Updated: ${state.status.lastUpdated}</span>
+              <button onclick="navigate('log')" class="font-bold underline">Update Log →</button>
+            </div>
+          </div>
+
+          <!-- Obligation Tiles -->
+          <div class="grid grid-cols-2 gap-3">
+            <div class="bg-white rounded-2xl p-3.5 shadow-card border border-gray-100">
+              <div class="flex justify-between items-center"><span class="text-[11px] text-gray-500">Solat</span><i data-lucide="sun" class="w-4 h-4 ${isHaid?'text-rose-deep':'text-emerald-deep'}"></i></div>
+              <p class="text-sm font-extrabold mt-1 ${isHaid?'text-rose-deep':'text-emerald-deep'}">${isHaid?'Excused':'Obligatory'}</p>
+              <p class="text-[10px] text-gray-400">${isHaid?"No Qada' needed":'5 daily prayers'}</p>
+            </div>
+            <div class="bg-white rounded-2xl p-3.5 shadow-card border border-gray-100">
+              <div class="flex justify-between items-center"><span class="text-[11px] text-gray-500">Puasa</span><i data-lucide="moon" class="w-4 h-4 ${isHaid?'text-rose-deep':'text-emerald-deep'}"></i></div>
+              <p class="text-sm font-extrabold mt-1 ${isHaid?'text-rose-deep':'text-emerald-deep'}">${isHaid?'Excused':'Permitted'}</p>
+              <p class="text-[10px] text-gray-400">${isHaid?"Qada' required later":'Ramadan / Sunat'}</p>
+            </div>
+            <div class="bg-white rounded-2xl p-3.5 shadow-card border border-gray-100">
+              <div class="flex justify-between items-center"><span class="text-[11px] text-gray-500">Quran</span><i data-lucide="book-open" class="w-4 h-4 text-gold-deep"></i></div>
+              <p class="text-sm font-extrabold mt-1 text-charcoal">${isHaid?'Guidelines':'Permitted'}</p>
+              <p class="text-[10px] text-gray-400">${isHaid?'Listen / Zikr allowed':'Tilawah allowed'}</p>
+            </div>
+            <div class="bg-white rounded-2xl p-3.5 shadow-card border border-gray-100">
+              <div class="flex justify-between items-center"><span class="text-[11px] text-gray-500">Mandi Wajib</span><i data-lucide="waves" class="w-4 h-4 text-emerald-sage"></i></div>
+              <p class="text-sm font-extrabold mt-1 text-charcoal">${isHaid?'Not Due':'Completed'}</p>
+              <p class="text-[10px] text-gray-400">${isHaid?'Check when stopped':'Ready for ibadah'}</p>
+            </div>
+          </div>
+
+          <!-- Next Prayer & Check-in -->
+          <div class="bg-white rounded-2xl p-4 shadow-card border border-gray-100 space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gold-light text-gold-deep flex items-center justify-center"><i data-lucide="bell" class="w-5 h-5"></i></div>
+                <div>
+                  <p class="text-[10px] text-gray-500">Next Prayer • JAKIM ${getCurrentZoneCode()}</p>
+                  <p class="text-sm font-extrabold text-charcoal">Asar <span class="text-emerald-deep ml-1">${formatTimeDisplay('16:33')}</span></p>
+                </div>
+              </div>
+              <span class="text-[10px] font-bold text-emerald-deep bg-emerald-soft px-2.5 py-1 rounded-full">Live Sync</span>
+            </div>
+            <p class="text-xs font-semibold text-charcoal">Check-in: Are you still bleeding?</p>
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="showToast('Status kept as Haid')" class="py-2 rounded-xl border border-rose-muted/40 bg-rose-soft text-rose-deep text-xs font-bold">Yes, still</button>
+              <button onclick="state.status.type='tuhr'; state.status.lastUpdated='2026-11-09 • '+formatTimeDisplay('16:35'); saveState(); showToast('Marked Pure (Tuhr)! Mandi Wajib due.'); render();" class="py-2 rounded-xl border border-gray-200 bg-white text-charcoal text-xs font-bold">No, stopped</button>
+            </div>
+          </div>
+
+          <!-- Next Period + Qada' Summary -->
+          <div class="grid grid-cols-2 gap-3">
+            <div class="bg-emerald-soft rounded-2xl p-4 border border-emerald-sage/20">
+              <p class="text-[10px] font-bold text-emerald-sage uppercase">Next Period</p>
+              <p class="text-xl font-extrabold text-emerald-deep mt-1">In ${daysUntilNext} days</p>
+              <p class="text-[10px] text-emerald-sage mt-0.5">Cycle avg: ${state.profile.cycleLength} days</p>
+            </div>
+            <button onclick="navigate('worship')" class="bg-gold-light rounded-2xl p-4 border border-gold-soft/30 text-left">
+              <p class="text-[10px] font-bold text-gold-deep uppercase">Qada' Summary</p>
+              <p class="text-sm font-extrabold text-charcoal mt-1">${qadaPrayerTotal} Prayers</p>
+              <p class="text-[11px] font-semibold text-gold-deep">${qadaFastTotal} Fasts pending</p>
+            </button>
+          </div>
+
+          <!-- Cycle-Phase Mood & Personalized Reflection -->
+          <div class="bg-white rounded-2xl p-4 shadow-card border border-gray-100 space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <h3 class="text-xs font-bold text-charcoal">Cycle-Phase Mood &amp; Reflection</h3>
+                <p class="text-[10px] font-semibold text-emerald-sage">${getCurrentPhaseLabel()}</p>
+              </div>
+              <button onclick="shareReflection()" class="px-2.5 py-1.5 rounded-xl bg-gold-light text-gold-deep text-[10px] font-bold">Share Ayat/Hadith</button>
+            </div>
+            <div class="grid grid-cols-5 gap-1.5">
+              ${moods.map(m => {
+                const active = state.mood.selected === m;
+                return `<button onclick="state.mood.selected='${m}'; saveState(); render();" class="py-2 rounded-xl flex flex-col items-center gap-1 text-[9px] font-bold transition-all ${active?'bg-emerald-deep text-white':'bg-ivory text-gray-500'}">
+                  <i data-lucide="${m==='Tired'?'battery-low':m==='Crampy'?'zap':m==='Grateful'?'sparkles':m==='Reflective'?'moon':'smile'}" class="w-3.5 h-3.5"></i>
+                  <span>${m}</span>
+                </button>`;
+              }).join('')}
+            </div>
+            <div class="bg-emerald-soft/60 rounded-xl p-3 border border-emerald-sage/15">
+              <p class="text-xs italic text-charcoal">"${refl.text}"</p>
+              <p class="text-[10px] font-bold text-emerald-deep mt-1">${refl.ref}</p>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+    function shareReflection() {
+      const r = getReflectionForMood(state.mood.selected);
+      const txt = `"${r.text}" — ${r.ref} (via SuciTracker)`;
+      const ta = document.createElement('textarea');
+      ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+      showToast('Reflection copied to share!');
+    }
+
+    // =========================================================
+    // 7. CALENDAR SCREEN
+    // =========================================================
+    function renderCalendar() {
+      const days = Array.from({ length: 30 }, (_, i) => i + 1);
+      const sel = state.calendarSelectedDay;
+      const todayDay = 9;
+      const detail = state.loggedDays[sel];
+      const weekdayHeaders = getWeekdayHeaders();
+      const leadingBlanks = getLeadingBlanks(0);
+
+      return `
+        <div class="p-4 space-y-4 fade-in">
+          <div>
+            <h1 class="text-xl font-extrabold text-charcoal">Calendar</h1>
+            <p class="text-xs text-gray-500">November 2026 • Tap any day to view or edit</p>
+          </div>
+          <div class="bg-white rounded-3xl p-4 shadow-card border border-gray-100">
+            <div class="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-gray-400 mb-2">
+              ${weekdayHeaders.map(w => `<div>${w}</div>`).join('')}
+            </div>
+            <div class="grid grid-cols-7 gap-1.5">
+              ${Array(leadingBlanks).fill('<div></div>').join('')}
+              ${days.map(d => {
+                const info = state.loggedDays[d];
+                let cls = 'text-charcoal hover:bg-ivory';
+                if (info?.type === 'haid') cls = 'bg-rose-muted text-white font-bold';
+                else if (info?.type === 'predicted') cls = 'bg-rose-soft text-rose-deep border border-dashed border-rose-muted';
+                if (d === todayDay) cls += ' border-2 border-emerald-deep';
+                if (d === sel) cls += ' ring-2 ring-emerald-deep ring-offset-1';
+                return `<button onclick="state.calendarSelectedDay=${d}; render();" class="h-9 rounded-xl text-xs transition-all flex items-center justify-center ${cls}">${d}</button>`;
+              }).join('')}
+            </div>
+            <div class="flex items-center justify-center gap-4 mt-4 pt-3 border-t border-gray-100 text-[10px] text-gray-500">
+              <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-muted"></span> Logged Haid</span>
+              <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-soft border border-dashed border-rose-muted"></span> Predicted</span>
+              <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full border-2 border-emerald-deep"></span> Today</span>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl p-4 shadow-card border border-gray-100 space-y-3">
+            <div class="flex items-center justify-between">
+              <h3 class="text-sm font-bold text-charcoal">November ${sel}, 2026 ${sel === todayDay ? '<span class="text-[10px] font-bold text-emerald-deep bg-emerald-soft px-2 py-0.5 rounded-full ml-1">Today</span>' : ''}</h3>
+              <button onclick="openDayEditModal(${sel})" class="text-[11px] font-bold text-emerald-deep hover:underline">Edit Day &amp; Log</button>
+            </div>
+            <div class="grid grid-cols-2 gap-2 text-xs">
+              <div class="bg-ivory p-2.5 rounded-xl"><span class="text-gray-400 block text-[10px]">Status</span><strong class="${detail?.type==='haid'?'text-rose-deep':'text-emerald-deep'} capitalize">${detail?.type || 'tuhr'}</strong></div>
+              <div class="bg-ivory p-2.5 rounded-xl"><span class="text-gray-400 block text-[10px]">Flow</span><strong>${detail?.flow || 'None'}</strong></div>
+              <div class="bg-ivory p-2.5 rounded-xl"><span class="text-gray-400 block text-[10px]">Energy / Well-being</span><strong>${detail?.energy || 'Moderate'} • ${detail?.wellbeing ?? 75}%</strong></div>
+              <div class="bg-ivory p-2.5 rounded-xl"><span class="text-gray-400 block text-[10px]">Symptoms &amp; Mood</span><strong>${detail?.symptoms || '-'} (${detail?.mood || state.mood.selected})</strong></div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+    function openDayEditModal(day) {
+      state.modals.editDayNum = day;
+      state.modals.editDayOpen = true;
+      renderModals();
+    }
+
+    // =========================================================
+    // 8. LOG SCREEN
+    // =========================================================
+    function renderLog() {
+      const d = state.logDraft;
+      return `
+        <div class="p-4 space-y-4 fade-in">
+          <div>
+            <h1 class="text-xl font-extrabold text-charcoal">Quick Log</h1>
+            <p class="text-xs text-gray-500">Auto-filled with current date &amp; time (editable if you forgot)</p>
+          </div>
+          <div class="bg-white rounded-3xl p-4 shadow-card border border-gray-100 space-y-4">
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="state.logDraft.action='start'; render();" class="py-2.5 rounded-xl text-xs font-bold border ${d.action==='start'?'bg-rose-soft border-rose-muted text-rose-deep':'bg-ivory border-gray-200 text-gray-500'}">Start Bleeding</button>
+              <button onclick="state.logDraft.action='end'; render();" class="py-2.5 rounded-xl text-xs font-bold border ${d.action==='end'?'bg-emerald-soft border-emerald-sage text-emerald-deep':'bg-ivory border-gray-200 text-gray-500'}">End / Pure (Tuhr)</button>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div><label class="text-[10px] font-bold text-gray-400">Date</label><input type="date" value="${d.date}" onchange="state.logDraft.date=this.value" class="w-full mt-1 px-3 py-2 rounded-xl bg-ivory border border-gray-200 text-xs" /></div>
+              <div><label class="text-[10px] font-bold text-gray-400">Time</label><input type="time" value="${d.time}" onchange="state.logDraft.time=this.value" class="w-full mt-1 px-3 py-2 rounded-xl bg-ivory border border-gray-200 text-xs" /></div>
+            </div>
+            ${d.action === 'start' ? `
+              <div>
+                <label class="text-[10px] font-bold text-gray-400">Flow</label>
+                <div class="grid grid-cols-3 gap-2 mt-1">
+                  ${['Light','Medium','Heavy'].map(f => `<button onclick="state.logDraft.flow='${f}'; render();" class="py-2 rounded-xl text-xs font-bold ${d.flow===f?'bg-emerald-deep text-white':'bg-ivory text-gray-500'}">${f}</button>`).join('')}
+                </div>
+              </div>
+              <div>
+                <label class="text-[10px] font-bold text-gray-400">Colour</label>
+                <div class="grid grid-cols-2 gap-2 mt-1">
+                  ${['Dark Red','Bright Red','Brownish','Spotting / Pink'].map(c => `<button onclick="state.logDraft.colour='${c}'; render();" class="py-2 rounded-xl text-xs font-bold ${d.colour===c?'bg-rose-muted text-white':'bg-ivory text-gray-500'}">${c}</button>`).join('')}
+                </div>
+              </div>
+            ` : ''}
+            <button onclick="handleLogSubmit()" class="w-full py-3 rounded-2xl bg-emerald-deep text-white text-xs font-bold shadow">Save Log</button>
+            <button onclick="state.modals.askSuciOpen=true; renderModals();" class="w-full py-2.5 rounded-2xl bg-gold-light text-gold-deep text-xs font-bold flex items-center justify-center gap-1.5">
+              <i data-lucide="bot" class="w-4 h-4"></i> Unsure? Ask AskSuci Fiqh Assistant
+            </button>
+          </div>
+        </div>
+      `;
+    }
+    function handleLogSubmit() {
+      const d = state.logDraft;
+      const dayNum = Number((d.date || '2026-11-09').split('-')[2]) || 9;
+      if (d.action === 'start') {
+        state.status.type = 'haid';
+        state.status.lastUpdated = `${d.date} • ${formatTimeDisplay(d.time)}`;
+        state.loggedDays[dayNum] = { ...(state.loggedDays[dayNum] || {}), type: 'haid', flow: d.flow, colour: d.colour };
+        saveState();
+        showToast('Period start logged! AskSuci is ready if needed.');
+        navigate('home');
+      } else {
+        state.status.type = 'tuhr';
+        state.status.lastUpdated = `${d.date} • ${formatTimeDisplay(d.time)}`;
+        state.loggedDays[dayNum] = { ...(state.loggedDays[dayNum] || {}), type: 'tuhr', flow: 'None' };
+        saveState();
+        showToast('Marked Pure (Tuhr). Mandi Wajib is now due.');
+        navigate('home');
+      }
+    }
+
+    // =========================================================
+    // 9. WORSHIP SCREEN
+    // =========================================================
+    function renderWorship() {
+      const prayers = [
+        { name: 'Subuh', time: formatTimeDisplay('05:56'), azan: true },
+        { name: 'Syuruk', time: formatTimeDisplay('07:05'), azan: false },
+        { name: 'Zuhur', time: formatTimeDisplay('13:13'), azan: true },
+        { name: 'Asar', time: formatTimeDisplay('16:33'), azan: true },
+        { name: 'Maghrib', time: formatTimeDisplay('19:12'), azan: true },
+        { name: 'Isyak', time: formatTimeDisplay('20:26'), azan: true },
+      ];
+      const remainingFasts = state.qadaFasts.filter(f => !f.done).length;
+      const completedFasts = state.qadaFasts.filter(f => f.done).length;
+
+      return `
+        <div class="p-4 space-y-4 fade-in">
+          <div>
+            <h1 class="text-xl font-extrabold text-charcoal">Worship</h1>
+            <p class="text-xs text-gray-500">JAKIM Zone: <strong class="text-emerald-deep">${getCurrentZoneCode()}</strong></p>
+          </div>
+
+          <div class="grid grid-cols-3 gap-1 bg-gray-100 p-1 rounded-2xl text-[11px] font-bold">
+            <button onclick="state.worshipTab='prayers'; render();" class="py-2 rounded-xl ${state.worshipTab==='prayers'?'bg-white text-emerald-deep shadow-sm':'text-gray-500'}">Prayer times</button>
+            <button onclick="state.worshipTab='qadaPrayers'; render();" class="py-2 rounded-xl ${state.worshipTab==='qadaPrayers'?'bg-white text-emerald-deep shadow-sm':'text-gray-500'}">Qada' prayers</button>
+            <button onclick="state.worshipTab='qadaFasts'; render();" class="py-2 rounded-xl ${state.worshipTab==='qadaFasts'?'bg-white text-emerald-deep shadow-sm':'text-gray-500'}">Qada' fasts</button>
+          </div>
+
+          ${state.worshipTab === 'prayers' ? `
+            <div class="space-y-3">
+              <div class="bg-white rounded-2xl shadow-card border border-gray-100 divide-y divide-gray-100">
+                ${prayers.map(p => {
+                  const isFardhu = p.name !== 'Syuruk';
+                  const isTuhr = state.status.type === 'tuhr';
+                  const checked = state.todayPrayersDone?.[p.name];
+                  return `
+                  <div class="flex items-center justify-between p-4">
+                    <div class="flex items-center gap-3">
+                      <div class="w-9 h-9 rounded-xl ${p.name==='Asar'?'bg-gold-light text-gold-deep':'bg-emerald-soft text-emerald-deep'} flex items-center justify-center">
+                        <i data-lucide="${p.name==='Syuruk'?'sunrise':p.name==='Maghrib'?'sunset':'clock'}" class="w-4 h-4"></i>
+                      </div>
+                      <div>
+                        <p class="text-xs font-bold text-charcoal">${p.name}</p>
+                        <p class="text-[11px] text-gray-500">${p.time}</p>
+                      </div>
+                    </div>
+                    <div class="flex items-center gap-2.5">
+                      ${isFardhu ? `
+                        <button ${!isTuhr ? 'disabled title="Only enabled in Tuhr (Pure) condition"' : ''} onclick="toggleTodayPrayer('${p.name}')" class="w-6 h-6 rounded-lg border-2 flex items-center justify-center transition-all ${!isTuhr ? 'border-gray-200 bg-gray-100 opacity-50 cursor-not-allowed' : checked ? 'bg-emerald-deep border-emerald-deep text-white' : 'border-emerald-sage/50 bg-white'}">
+                          ${checked && isTuhr ? '<i data-lucide="check" class="w-3.5 h-3.5"></i>' : ''}
+                        </button>
+                      ` : ''}
+                      <button onclick="showToast('${p.name} notification toggled')" class="text-emerald-sage hover:text-emerald-deep">
+                        <i data-lucide="${p.azan?'bell':'bell-off'}" class="w-4 h-4"></i>
+                      </button>
+                    </div>
+                  </div>`;
+                }).join('')}
+              </div>
+
+              <!-- Digital Tasbih Counter -->
+              <div class="bg-gradient-to-br from-emerald-deep to-emerald-sage rounded-2xl p-4 text-white text-center shadow-lg islamic-pattern">
+                <p class="text-[10px] font-bold uppercase tracking-widest text-gold-soft">Digital Tasbih</p>
+                <p class="text-3xl font-extrabold my-2">${state.tasbihCount}<span class="text-base text-white/50">/${state.tasbihTarget}</span></p>
+                <p class="text-[11px] text-white/80 mb-3">Subhanallah • Alhamdulillah • Allahu Akbar</p>
+                <div class="flex items-center justify-center gap-2.5">
+                  <button onclick="state.tasbihCount++; if(state.tasbihCount>state.tasbihTarget) state.tasbihCount=1; saveState(); render();" class="px-7 py-2.5 rounded-2xl bg-white text-emerald-deep font-extrabold text-xs shadow active:scale-95 transition-transform">Tap</button>
+                  <button onclick="state.tasbihCount=0; saveState(); render();" class="px-4 py-2.5 rounded-2xl bg-white/20 text-white font-semibold text-xs">Reset</button>
+                </div>
+              </div>
+
+              <!-- Duas for you -->
+              <div class="space-y-2">
+                <div class="flex items-center justify-between">
+                  <h3 class="text-xs font-bold text-charcoal">Duas for you</h3>
+                  <span class="text-[10px] font-semibold text-emerald-sage">Daily Zikr</span>
+                </div>
+                <div class="grid grid-cols-2 gap-2.5">
+                  <div class="bg-white rounded-2xl p-3.5 shadow-card border border-gray-100">
+                    <span class="text-[9px] font-bold uppercase tracking-wider text-emerald-deep bg-emerald-soft px-2 py-0.5 rounded-full">Dua</span>
+                    <p class="text-xs font-bold text-charcoal mt-2">Protection From Everything</p>
+                    <p class="text-[10px] text-gray-500 mt-0.5">To shield yourself from harm • 1 min</p>
+                  </div>
+                  <div class="bg-white rounded-2xl p-3.5 shadow-card border border-gray-100">
+                    <span class="text-[9px] font-bold uppercase tracking-wider text-gold-deep bg-gold-light px-2 py-0.5 rounded-full">Dua</span>
+                    <p class="text-xs font-bold text-charcoal mt-2">Receive Blessings</p>
+                    <p class="text-[10px] text-gray-500 mt-0.5">Selawat to love the Prophet ﷺ • 5 mins</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          ` : ''}
+
+          ${state.worshipTab === 'qadaPrayers' ? `
+            <div class="space-y-3">
+              <div class="bg-white rounded-2xl p-4 shadow-card border border-gray-100 flex items-center justify-between">
+                <div>
+                  <p class="text-xs font-bold text-charcoal">Weekly Pace: ${state.qadaPlan.dailyPace} / day</p>
+                  <p class="text-[10px] text-gray-500">Unfinished prayers automatically roll over next week</p>
+                </div>
+                <button onclick="state.modals.qadaPrayerOpen=true; renderModals();" class="px-3 py-2 rounded-xl bg-emerald-deep text-white text-xs font-bold">+ Add Qada'</button>
+              </div>
+              <div class="space-y-2">
+                ${state.qadaPrayers.map(p => `
+                  <div class="bg-white rounded-2xl p-3.5 shadow-card border border-gray-100 flex items-center justify-between">
+                    <div>
+                      <p class="text-xs font-bold text-charcoal">${p.name}</p>
+                      <p class="text-[10px] text-gray-500">${Math.max(0, p.count - p.done)} remaining (Total: ${p.count})</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <button onclick="updateQadaPrayer(${p.id}, -1)" class="w-7 h-7 rounded-lg bg-ivory text-charcoal font-bold">-</button>
+                      <span class="text-xs font-extrabold w-5 text-center">${p.done}</span>
+                      <button onclick="updateQadaPrayer(${p.id}, 1)" class="w-7 h-7 rounded-lg bg-emerald-soft text-emerald-deep font-bold">+</button>
+                    </div>
+                  </div>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+
+          ${state.worshipTab === 'qadaFasts' ? `
+            <div class="space-y-3">
+              <div class="grid grid-cols-4 gap-2">
+                <div class="bg-white rounded-2xl p-3 shadow-card border border-gray-100"><p class="text-[9px] text-gray-400">Remaining</p><p class="text-sm font-extrabold text-gold-deep">${remainingFasts}</p></div>
+                <div class="bg-white rounded-2xl p-3 shadow-card border border-gray-100"><p class="text-[9px] text-gray-400">Completed</p><p class="text-sm font-extrabold text-emerald-deep">${completedFasts}</p></div>
+                <div class="bg-white rounded-2xl p-3 shadow-card border border-gray-100"><p class="text-[9px] text-gray-400">Ramadhan</p><p class="text-sm font-extrabold text-charcoal">~46d</p></div>
+                <button onclick="state.modals.qadaFastOpen=true; renderModals();" class="rounded-2xl bg-emerald-deep text-white font-bold text-xs shadow">+ Add</button>
+              </div>
+              <button onclick="state.modals.logMakeupFastOpen=true; renderModals();" class="w-full py-2.5 rounded-2xl bg-gold-light text-gold-deep text-xs font-bold border border-gold-soft/40">+ Log Make-Up Fast (Days &amp; Date)</button>
+              <div class="space-y-2">
+                ${state.qadaFasts.map(f => `
+                  <button onclick="toggleQadaFast(${f.id})" class="w-full bg-white rounded-2xl p-3.5 shadow-card border border-gray-100 flex items-center gap-3 text-left">
+                    <div class="w-5 h-5 rounded-md border-2 flex items-center justify-center ${f.done?'bg-emerald-deep border-emerald-deep text-white':'border-gray-300'}">${f.done?'<i data-lucide="check" class="w-3.5 h-3.5"></i>':''}</div>
+                    <div>
+                      <p class="text-xs font-bold ${f.done?'line-through text-gray-400':'text-charcoal'}">${f.label}</p>
+                      <p class="text-[10px] text-gray-400">Ramadan ${f.year}</p>
+                    </div>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+    function toggleTodayPrayer(name) {
+      if (state.status.type !== 'tuhr') {
+        showToast('Prayer check-in is only enabled when in Tuhr condition');
+        return;
+      }
+      state.todayPrayersDone[name] = !state.todayPrayersDone[name];
+      saveState();
+      render();
+    }
+    function updateQadaPrayer(id, delta) {
+      const p = state.qadaPrayers.find(x => x.id === id);
+      if (!p) return;
+      p.done = Math.max(0, Math.min(p.count, p.done + delta));
+      saveState();
+      render();
+    }
+    function toggleQadaFast(id) {
+      const f = state.qadaFasts.find(x => x.id === id);
+      if (f) { f.done = !f.done; saveState(); render(); }
+    }
+
+    // =========================================================
+    // 10. GUIDE SCREEN (GUIDE CONTENT ONLY)
+    // =========================================================
+    function renderGuide() {
+      return `
+        <div class="p-4 space-y-4 fade-in">
+          <div>
+            <h1 class="text-xl font-extrabold text-charcoal">Fiqh Guide</h1>
+            <p class="text-xs text-gray-500">Verified Syafi'i references for Malaysia</p>
+          </div>
+          <div class="flex gap-2">
+            <button onclick="state.guideTab='blood'; render();" class="px-3.5 py-2 rounded-xl text-xs font-bold ${state.guideTab==='blood'?'bg-emerald-deep text-white':'bg-white text-gray-500 border border-gray-100'}">Blood &amp; Discharge</button>
+            <button onclick="state.guideTab='worship'; render();" class="px-3.5 py-2 rounded-xl text-xs font-bold ${state.guideTab==='worship'?'bg-emerald-deep text-white':'bg-white text-gray-500 border border-gray-100'}">Worship in Haid</button>
+            <button onclick="state.guideTab='sources'; render();" class="px-3.5 py-2 rounded-xl text-xs font-bold ${state.guideTab==='sources'?'bg-emerald-deep text-white':'bg-white text-gray-500 border border-gray-100'}">Sources</button>
+          </div>
+
+          ${state.guideTab === 'blood' ? `
+            <div class="space-y-3">
+              ${state.guideBlood.map(g => `
+                <div class="bg-white rounded-2xl p-4 shadow-card border border-gray-100 flex gap-3">
+                  <div class="w-2.5 rounded-full shrink-0" style="background:${g.color}"></div>
+                  <div>
+                    <h3 class="text-xs font-bold text-charcoal">${g.title}</h3>
+                    <p class="text-[11px] text-gray-600 mt-1 leading-relaxed">${g.desc}</p>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+
+          ${state.guideTab === 'worship' ? `
+            <div class="bg-white rounded-2xl p-4 shadow-card border border-gray-100 space-y-2.5">
+              <h3 class="text-xs font-bold text-charcoal">Syafi'i Worship Guide (Al-Fiqh al-Manhaji Jilid 1)</h3>
+              <ul class="text-xs text-gray-600 space-y-2">
+                <li class="flex items-start gap-2"><i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-sage shrink-0 mt-0.5"></i> Permitted in Haid: Zikr, Tasbih, Istighfar, Selawat, Doa &amp; Sedekah.</li>
+                <li class="flex items-start gap-2"><i data-lucide="x-circle" class="w-4 h-4 text-rose-deep shrink-0 mt-0.5"></i> Prohibited in Haid: Solat, Tawaf, touching Mushaf &amp; reciting Quran with intention of tilawah.</li>
+                <li class="flex items-start gap-2"><i data-lucide="waves" class="w-4 h-4 text-gold-deep shrink-0 mt-0.5"></i> Mandi Wajib: Obligatory after Haid/Nifas stops (min 24h Haid, max 15d; Nifas up to 60d).</li>
+                <li class="flex items-start gap-2"><i data-lucide="shield-check" class="w-4 h-4 text-emerald-deep shrink-0 mt-0.5"></i> Istihadah: Solat &amp; fasting obligatory; wash blood &amp; renew wudu' per fardhu prayer.</li>
+              </ul>
+            </div>
+          ` : ''}
+
+          ${state.guideTab === 'sources' ? `
+            <div class="bg-white rounded-2xl p-4 shadow-card border border-gray-100 space-y-3 text-xs">
+              <p class="text-[10px] font-bold uppercase tracking-wider text-gray-400">Verified Fiqh Sources (Malaysia)</p>
+              <div><h4 class="font-bold text-charcoal">Al-Fiqh al-Manhaji (Mazhab al-Syafi'i)</h4><p class="text-[11px] text-gray-600 mt-0.5">Jilid 1 • Kitab Taharah (Haid, Nifas &amp; Istihadah rulings).</p></div>
+              <div><h4 class="font-bold text-charcoal">Pejabat Mufti Wilayah Persekutuan</h4><p class="text-[11px] text-gray-600 mt-0.5">Al-Kafi li al-Fatawi #1830 &amp; #1476.</p></div>
+              <div><h4 class="font-bold text-charcoal">JAKIM e-Solat API</h4><p class="text-[11px] text-gray-600 mt-0.5">Official Malaysian prayer time zones.</p></div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    // =========================================================
+    // 11. SETTINGS SCREEN
+    // =========================================================
+    function renderSettings() {
+      return `
+        <div class="p-4 space-y-4 fade-in">
+          <div class="flex items-center gap-2">
+            <button onclick="navigate('home')" class="w-9 h-9 rounded-full bg-white shadow-card flex items-center justify-center"><i data-lucide="chevron-left" class="w-5 h-5"></i></button>
+            <h1 class="text-xl font-extrabold text-charcoal">Settings</h1>
+          </div>
+
+          <div class="bg-white rounded-2xl p-4 shadow-card border border-gray-100 space-y-3 text-xs">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-gray-400">App Preferences</p>
+            <div class="flex items-center justify-between">
+              <span class="font-semibold">App Theme</span>
+              <select onchange="state.preferences.theme=this.value; saveState(); render();" class="px-2.5 py-1.5 rounded-xl bg-ivory border border-gray-200">
+                <option value="light" ${state.preferences.theme==='light'?'selected':''}>Light</option>
+                <option value="dark" ${state.preferences.theme==='dark'?'selected':''}>Dark</option>
+              </select>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="font-semibold">Calendar First Day of Week</span>
+              <select onchange="state.preferences.firstDayOfWeek=this.value; saveState(); render();" class="px-2.5 py-1.5 rounded-xl bg-ivory border border-gray-200">
+                <option value="Sun" ${state.preferences.firstDayOfWeek==='Sun'?'selected':''}>Sunday</option>
+                <option value="Mon" ${state.preferences.firstDayOfWeek==='Mon'?'selected':''}>Monday</option>
+                <option value="Sat" ${state.preferences.firstDayOfWeek==='Sat'?'selected':''}>Saturday</option>
+              </select>
+            </div>
+            <div class="flex items-center justify-between">
+              <span class="font-semibold">24-Hour Time</span>
+              <button onclick="state.preferences.time24h=!state.preferences.time24h; saveState(); render();" class="w-11 h-6 rounded-full p-0.5 transition-all ${state.preferences.time24h?'bg-emerald-deep':'bg-gray-300'}"><div class="w-5 h-5 rounded-full bg-white transition-transform ${state.preferences.time24h?'translate-x-5':''}"></div></button>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl p-4 shadow-card border border-gray-100 space-y-3 text-xs">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-gray-400">My Cycle</p>
+            <div class="grid grid-cols-2 gap-2">
+              <div><label class="text-[10px] text-gray-500">Cycle Length (days)</label><input type="number" min="20" max="45" value="${state.profile.cycleLength}" onchange="state.profile.cycleLength=Number(this.value); saveState(); render();" class="w-full mt-1 px-3 py-2 rounded-xl bg-ivory border border-gray-200" /></div>
+              <div><label class="text-[10px] text-gray-500">Period Length (days)</label><input type="number" min="1" max="15" value="${state.profile.periodLength}" onchange="state.profile.periodLength=Number(this.value); saveState(); render();" class="w-full mt-1 px-3 py-2 rounded-xl bg-ivory border border-gray-200" /></div>
+            </div>
+          </div>
+
+          <div class="bg-white rounded-2xl p-4 shadow-card border border-gray-100 space-y-3 text-xs">
+            <p class="text-[10px] font-bold uppercase tracking-wider text-gray-400">Prayer Location (JAKIM)</p>
+            <select onchange="state.profile.state=this.value; state.profile.zone=ALL_JAKIM_ZONES[this.value][0]; saveState(); render();" class="w-full px-3 py-2 rounded-xl bg-ivory border border-gray-200">
+              ${Object.keys(ALL_JAKIM_ZONES).map(st => `<option ${state.profile.state===st?'selected':''}>${st}</option>`).join('')}
+            </select>
+            <select onchange="state.profile.zone=this.value; saveState(); render();" class="w-full px-3 py-2 rounded-xl bg-ivory border border-gray-200">
+              ${(ALL_JAKIM_ZONES[state.profile.state] || []).map(z => `<option ${state.profile.zone===z?'selected':''}>${z}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================
+    // 12. ADMIN MODE
+    // =========================================================
+    function renderAdmin() {
+      return `
+        <div class="min-h-full bg-ivory fade-in">
+          <div class="bg-charcoal text-white p-5 rounded-b-3xl">
+            <div class="flex items-center justify-between">
+              <div>
+                <p class="text-[10px] font-bold uppercase tracking-widest text-gold-soft">Expert System Console</p>
+                <h1 class="text-xl font-extrabold">Admin Mode</h1>
+              </div>
+              <button onclick="setMode('app')" class="px-3.5 py-1.5 rounded-xl bg-white/15 text-xs font-bold">Exit</button>
+            </div>
+            <div class="grid grid-cols-2 gap-2 mt-4">
+              <button onclick="state.adminTab='rules'; render();" class="py-2 rounded-xl text-xs font-bold ${state.adminTab==='rules'?'bg-emerald-deep text-white':'bg-white/10 text-white/70'}">Manage Rules</button>
+              <button onclick="state.adminTab='guide'; render();" class="py-2 rounded-xl text-xs font-bold ${state.adminTab==='guide'?'bg-emerald-deep text-white':'bg-white/10 text-white/70'}">Manage Guide</button>
+            </div>
+          </div>
+          <div class="p-4 space-y-3">
+            ${state.adminTab === 'rules' ? state.rules.map(r => `
+              <div class="bg-white rounded-2xl p-4 shadow-card border border-gray-100 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-[10px] font-bold text-emerald-deep bg-emerald-soft px-2 py-0.5 rounded-full">${r.id} • ${r.source}</span>
+                  <button onclick="toggleRule('${r.id}')" class="w-10 h-5 rounded-full p-0.5 ${r.enabled?'bg-emerald-deep':'bg-gray-300'}"><div class="w-4 h-4 rounded-full bg-white ${r.enabled?'translate-x-5':''}"></div></button>
+                </div>
+                <p class="text-xs font-bold text-charcoal">${r.title}</p>
+                <p class="text-[11px] font-mono bg-ivory p-2.5 rounded-xl text-gray-600">${r.text}</p>
+              </div>
+            `).join('') : state.guideBlood.map(g => `
+              <div class="bg-white rounded-2xl p-4 shadow-card border border-gray-100 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full" style="background:${g.color}"></span>${g.title}</span>
+                  <button onclick="showToast('Guide saved!')" class="text-[11px] font-bold text-emerald-deep">Save</button>
+                </div>
+                <textarea onchange="updateGuideDesc('${g.id}', this.value)" class="w-full p-2.5 rounded-xl bg-ivory border border-gray-200 text-[11px]" rows="3">${g.desc}</textarea>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+    function toggleRule(id) {
+      const r = state.rules.find(x => x.id === id);
+      if (r) { r.enabled = !r.enabled; saveState(); render(); }
+    }
+    function updateGuideDesc(id, val) {
+      const g = state.guideBlood.find(x => x.id === id);
+      if (g) { g.desc = val; saveState(); }
+    }
+
+    // =========================================================
+    // 13. MODALS (AskSuci, Edit Day, Qada' Prayer, Qada' Fast)
+    // =========================================================
+    function renderModals() {
+      const layer = document.getElementById('modal-layer');
+      if (state.modals.askSuciOpen) layer.innerHTML = renderAskSuciModal();
+      else if (state.modals.editDayOpen) layer.innerHTML = renderEditDayModal();
+      else if (state.modals.qadaPrayerOpen) layer.innerHTML = renderQadaPrayerModal();
+      else if (state.modals.qadaFastOpen) layer.innerHTML = renderQadaFastModal();
+      else if (state.modals.logMakeupFastOpen) layer.innerHTML = renderLogMakeupFastModal();
+      else layer.innerHTML = '';
+      lucide.createIcons();
+    }
+
+    function renderAskSuciModal() {
+      return `
+        <div class="absolute inset-0 z-50 bg-black/55 flex items-end fade-in">
+          <div class="w-full h-[78%] bg-ivory rounded-t-3xl flex flex-col overflow-hidden">
+            <div class="bg-charcoal text-white p-4 flex items-center justify-between">
+              <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center"><i data-lucide="bot" class="w-5 h-5 text-gold-soft"></i></div>
+                <div>
+                  <h3 class="text-sm font-extrabold">AskSuci • Fiqh Assistant</h3>
+                  <p class="text-[10px] text-white/75">Syafi'i Rule Engine (Al-Fiqh al-Manhaji Jilid 1)</p>
+                </div>
+              </div>
+              <button onclick="state.modals.askSuciOpen=false; renderModals();"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div class="flex-1 overflow-y-auto p-4 space-y-2.5">
+              ${state.askSuciMessages.map(m => `
+                <div class="flex ${m.sender==='user'?'justify-end':'justify-start'}">
+                  <div class="max-w-[82%] px-3.5 py-2.5 rounded-2xl text-xs leading-relaxed ${m.sender==='user'?'bg-emerald-deep text-white':'bg-white border border-gray-100 text-charcoal shadow-sm'}">${m.text}</div>
+                </div>
+              `).join('')}
+            </div>
+            <div class="p-3 bg-white border-t border-gray-100 flex gap-2">
+              <input id="asksuci-input" placeholder="e.g., Is spotting before period Haid?" class="flex-1 px-3 py-2 rounded-xl bg-ivory border border-gray-200 text-xs" />
+              <button onclick="sendAskSuci()" class="px-4 py-2 rounded-xl bg-emerald-deep text-white text-xs font-bold">Send</button>
+            </div>
+          </div>
+        </div>`;
+    }
+    function sendAskSuci() {
+      const inp = document.getElementById('asksuci-input');
+      const txt = (inp?.value || '').trim();
+      if (!txt) return;
+      state.askSuciMessages.push({ sender: 'user', text: txt });
+      let reply = "Under the Syafi'i school, Haid requires at least 24 hours of cumulative bleeding within 15 days and a 15-day purity gap (Tuhr) from the previous cycle. If bleeding has just started, log it as Start Bleeding—you don't need to wait 24 hours to begin tracking.";
+      if (/spot|pink|brown/i.test(txt)) reply = "Light spotting or brownish discharge within your cycle window counts toward the 24-hour minimum Haid threshold. If total bleeding stays under 24 hours in 15 days, it is Istihadah (prayers remain obligatory).";
+      state.askSuciMessages.push({ sender: 'bot', text: reply });
+      saveState();
+      renderModals();
+    }
+
+    function renderEditDayModal() {
+      const dNum = state.modals.editDayNum;
+      const cur = state.loggedDays[dNum] || { type: 'tuhr', flow: 'None', energy: 'Moderate', wellbeing: 75, symptoms: '', mood: state.mood.selected };
+      return `
+        <div class="absolute inset-0 z-50 bg-black/55 flex items-end fade-in">
+          <div class="w-full bg-ivory rounded-t-3xl p-5 space-y-3 max-h-[85%] overflow-y-auto">
+            <div class="flex justify-between items-center"><h3 class="text-sm font-bold">Edit November ${dNum}, 2026</h3><button onclick="state.modals.editDayOpen=false; renderModals();"><i data-lucide="x" class="w-4 h-4"></i></button></div>
+            <div class="grid grid-cols-2 gap-2">
+              <div><label class="text-[10px] text-gray-500">Status</label><select id="ed-type" class="w-full px-3 py-2 rounded-xl bg-white border border-gray-200 text-xs"><option value="haid" ${cur.type==='haid'?'selected':''}>Haid</option><option value="tuhr" ${cur.type==='tuhr'?'selected':''}>Tuhr (Pure)</option></select></div>
+              <div><label class="text-[10px] text-gray-500">Flow</label><select id="ed-flow" class="w-full px-3 py-2 rounded-xl bg-white border border-gray-200 text-xs">${['None','Light','Medium','Heavy'].map(f=>`<option ${cur.flow===f?'selected':''}>${f}</option>`).join('')}</select></div>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div><label class="text-[10px] text-gray-500">Energy</label><select id="ed-energy" class="w-full px-3 py-2 rounded-xl bg-white border border-gray-200 text-xs">${['Low','Moderate','High'].map(e=>`<option ${cur.energy===e?'selected':''}>${e}</option>`).join('')}</select></div>
+              <div><label class="text-[10px] text-gray-500">Mood</label><select id="ed-mood" class="w-full px-3 py-2 rounded-xl bg-white border border-gray-200 text-xs">${getPhaseMoods().map(m=>`<option ${cur.mood===m?'selected':''}>${m}</option>`).join('')}</select></div>
+            </div>
+            <div><label class="text-[10px] text-gray-500">Body Symptoms</label><input id="ed-sym" value="${cur.symptoms||''}" placeholder="e.g., Cramps, Headache" class="w-full px-3 py-2 rounded-xl bg-white border border-gray-200 text-xs" /></div>
+            <div><label class="text-[10px] text-gray-500">General Well-being (<span id="ed-wb-val">${cur.wellbeing??75}</span>%)</label><input id="ed-wb" type="range" min="0" max="100" value="${cur.wellbeing??75}" oninput="document.getElementById('ed-wb-val').textContent=this.value" class="w-full accent-emerald-deep" /></div>
+            <button onclick="saveDayEdit(${dNum})" class="w-full py-3 rounded-2xl bg-emerald-deep text-white text-xs font-bold">Save Day Details</button>
+          </div>
+        </div>`;
+    }
+    function saveDayEdit(dNum) {
+      state.loggedDays[dNum] = {
+        type: document.getElementById('ed-type').value,
+        flow: document.getElementById('ed-flow').value,
+        energy: document.getElementById('ed-energy').value,
+        mood: document.getElementById('ed-mood').value,
+        symptoms: document.getElementById('ed-sym').value,
+        wellbeing: Number(document.getElementById('ed-wb').value),
+      };
+      state.modals.editDayOpen = false;
+      saveState();
+      showToast(`Saved Nov ${dNum} details`);
+      render();
+    }
+
+    function renderQadaPrayerModal() {
+      return `
+        <div class="absolute inset-0 z-50 bg-black/55 flex items-end fade-in">
+          <div class="w-full bg-ivory rounded-t-3xl p-5 space-y-4 max-h-[85%] overflow-y-auto">
+            <div class="flex justify-between items-center"><h3 class="text-sm font-bold">Add Missed Qada' Prayers</h3><button onclick="state.modals.qadaPrayerOpen=false; renderModals();"><i data-lucide="x" class="w-4 h-4"></i></button></div>
+            <div class="bg-white p-3.5 rounded-2xl border border-gray-100 space-y-2.5">
+              <p class="text-xs font-bold text-emerald-deep">Option A: I already know how many</p>
+              <div class="grid grid-cols-5 gap-1.5 text-[10px]">
+                ${['Subuh','Zuhur','Asar','Maghrib','Isyak'].map(n => `<div><label class="text-gray-400">${n}</label><input id="qp-${n}" type="number" min="0" value="0" class="w-full mt-0.5 px-2 py-1.5 rounded-lg bg-ivory border border-gray-200 text-xs" /></div>`).join('')}
+              </div>
+              <button onclick="saveManualQadaPrayers()" class="w-full py-2.5 rounded-xl bg-emerald-deep text-white text-xs font-bold">Save Counts</button>
+            </div>
+            <div class="bg-white p-3.5 rounded-2xl border border-gray-100 space-y-2.5">
+              <p class="text-xs font-bold text-gold-deep">Option B: I don't know (Estimate)</p>
+              <div class="grid grid-cols-2 gap-2 text-xs">
+                <div><label class="text-[10px] text-gray-500">Birth Year</label><input id="est-birth" type="number" value="2002" class="w-full px-2.5 py-1.5 rounded-xl bg-ivory border border-gray-200" /></div>
+                <div><label class="text-[10px] text-gray-500">Baligh Age / Reverted</label><select id="est-baligh" class="w-full px-2 py-1.5 rounded-xl bg-ivory border border-gray-200">${['9 or younger','10','11','12','13','14','15 (Hijri rule)','16','17'].map((o,i)=>`<option value="${9+i}" ${o.startsWith('15')?'selected':''}>${o}</option>`).join('')}</select></div>
+                <div><label class="text-[10px] text-gray-500">Prayed 5x since</label><input id="est-since" type="number" value="2020" class="w-full px-2.5 py-1.5 rounded-xl bg-ivory border border-gray-200" /></div>
+                <div><label class="text-[10px] text-gray-500">Consistency</label><select id="est-cons" class="w-full px-2 py-1.5 rounded-xl bg-ivory border border-gray-200"><option value="0.9">Few or none</option><option value="0.75">About a quarter</option><option value="0.5">About half</option><option value="0.2">Most of them</option></select></div>
+              </div>
+              <div class="flex items-center gap-2">
+                <input id="est-pace" type="number" min="1" max="100" value="${state.qadaPlan.dailyPace}" class="flex-1 px-3 py-1.5 rounded-xl bg-ivory border border-gray-200 text-xs" />
+                ${[5,10,15].map(v=>`<button onclick="document.getElementById('est-pace').value=${v}" class="px-3 py-1.5 rounded-xl bg-ivory text-xs font-bold">${v}</button>`).join('')}
+              </div>
+              <button onclick="estimateQadaPrayers()" class="w-full py-2.5 rounded-xl bg-gold-deep text-white text-xs font-bold">Calculate &amp; Set Weekly Plan</button>
+            </div>
+          </div>
+        </div>`;
+    }
+    function saveManualQadaPrayers() {
+      ['Subuh','Zuhur','Asar','Maghrib','Isyak'].forEach(n => {
+        const val = Number(document.getElementById('qp-' + n)?.value || 0);
+        const item = state.qadaPrayers.find(p => p.name === n);
+        if (item && val > 0) item.count += val;
+      });
+      state.modals.qadaPrayerOpen = false;
+      saveState();
+      showToast('Manual Qada count added!');
+      render();
+    }
+    function estimateQadaPrayers() {
+      const birth = Number(document.getElementById('est-birth').value || 2002);
+      const baligh = Number(document.getElementById('est-baligh').value || 15);
+      const since = Number(document.getElementById('est-since').value || 2020);
+      const ratio = Number(document.getElementById('est-cons').value || 0.5);
+      const pace = Math.max(1, Math.min(100, Number(document.getElementById('est-pace').value || 5)));
+      const years = Math.max(1, since - (birth + baligh));
+      const perPrayer = Math.round(years * (365 - 12 * state.profile.periodLength) * ratio);
+      state.qadaPrayers.forEach(p => { p.count = perPrayer; p.done = 0; });
+      state.qadaPlan.dailyPace = pace;
+      state.modals.qadaPrayerOpen = false;
+      saveState();
+      showToast(`Estimated ${perPrayer} per prayer • ${pace}/day`);
+      render();
+    }
+
+    function renderQadaFastModal() {
+      return `
+        <div class="absolute inset-0 z-50 bg-black/55 flex items-end fade-in">
+          <div class="w-full bg-ivory rounded-t-3xl p-5 space-y-3">
+            <div class="flex justify-between items-center"><h3 class="text-sm font-bold">Add Ramadhan Fasts</h3><button onclick="state.modals.qadaFastOpen=false; renderModals();"><i data-lucide="x" class="w-4 h-4"></i></button></div>
+            <div class="grid grid-cols-2 gap-2">
+              <div><label class="text-[10px] text-gray-500">From Hijri Year</label><input id="qf-from" type="number" value="1446" class="w-full px-3 py-2 rounded-xl bg-white border border-gray-200 text-xs" /></div>
+              <div><label class="text-[10px] text-gray-500">To Hijri Year</label><input id="qf-to" type="number" value="1447" class="w-full px-3 py-2 rounded-xl bg-white border border-gray-200 text-xs" /></div>
+            </div>
+            <div><label class="text-[10px] text-gray-500">Missed Fasts per Year</label><input id="qf-days" type="number" min="1" max="30" value="3" class="w-full px-3 py-2 rounded-xl bg-white border border-gray-200 text-xs" /></div>
+            <button onclick="addQadaFasts()" class="w-full py-3 rounded-2xl bg-emerald-deep text-white text-xs font-bold">Add Ramadhan Fasts</button>
+          </div>
+        </div>`;
+    }
+    function addQadaFasts() {
+      const fromYr = Number(document.getElementById('qf-from')?.value || 1447);
+      const toYr = Math.max(fromYr, Number(document.getElementById('qf-to')?.value || fromYr));
+      const days = Math.min(30, Math.max(1, Number(document.getElementById('qf-days')?.value || 1)));
+      let total = 0;
+      for (let yr = fromYr; yr <= toYr; yr++) {
+        for (let i = 1; i <= days; i++) {
+          state.qadaFasts.push({ id: Date.now() + yr * 100 + i, label: `Ramadan Day ${i}`, year: `${yr}H`, done: false });
+          total++;
+        }
+      }
+      state.modals.qadaFastOpen = false;
+      saveState();
+      showToast(`Added ${total} fasts (${fromYr}H–${toYr}H)`);
+      render();
+    }
+
+    function renderLogMakeupFastModal() {
+      return `
+        <div class="absolute inset-0 z-50 bg-black/55 flex items-end fade-in">
+          <div class="w-full bg-ivory rounded-t-3xl p-5 space-y-3">
+            <div class="flex justify-between items-center"><h3 class="text-sm font-bold">Log Make-Up Fast</h3><button onclick="state.modals.logMakeupFastOpen=false; renderModals();"><i data-lucide="x" class="w-4 h-4"></i></button></div>
+            <div><label class="text-[10px] text-gray-500">Days Made Up</label><input id="mf-days" type="number" min="1" max="30" value="1" class="w-full px-3 py-2 rounded-xl bg-white border border-gray-200 text-xs" /></div>
+            <div><label class="text-[10px] text-gray-500">Date</label><input id="mf-date" type="date" value="2026-11-09" class="w-full px-3 py-2 rounded-xl bg-white border border-gray-200 text-xs" /></div>
+            <button onclick="saveMakeupFasts()" class="w-full py-3 rounded-2xl bg-emerald-deep text-white text-xs font-bold">Save Make-Up Fast</button>
+          </div>
+        </div>`;
+    }
+    function saveMakeupFasts() {
+      let n = Number(document.getElementById('mf-days')?.value || 1);
+      for (const f of state.qadaFasts) {
+        if (!f.done && n > 0) { f.done = true; n--; }
+      }
+      state.modals.logMakeupFastOpen = false;
+      saveState();
+      showToast('Make-up fast logged!');
+      render();
+    }
+
+    window.addEventListener('DOMContentLoaded', render);
+  </script>
+</body>
+</html>
